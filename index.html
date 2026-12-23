@@ -10,7 +10,7 @@ button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 <header><h1>BLOCK<span>FALL</span></h1><div class="scores"><div><small>SCORE</small><strong id="score">0</strong></div><div><small>BEST</small><strong id="best">0</strong></div></div></header>
 <div class="themebar"><label id="mode">Classic mode · Coins +5</label><div class="theme-actions"><button id="sound" aria-label="Mute sound" aria-pressed="false">♪ Sound on</button><button id="theme" aria-pressed="false">🎄 Christmas mode</button></div></div><div class="arena"><canvas id="game" width="400" height="500" aria-label="Blockfall game arena"></canvas><div class="overlay" id="overlay"><section><h2 id="headline">DODGE<br>THE DROP.</h2><p id="message">Dodge the falling blocks (+1). Catch golden coins (+5) to boost your score.</p><button id="start">Play game</button></section></div></div>
 <div class="controls"><button id="left" aria-label="Move left">←</button><button id="right" aria-label="Move right">→</button></div>
-<p class="hint">← → or A / D to move · Drag in arena · <button id="pause">Pause</button></p>
+<p class="hint">← → / A / D or drag to move · P / Space to pause · <button id="pause">Pause</button></p>
 </main>
 <script>
 'use strict';
@@ -74,7 +74,14 @@ function end(){musicGate(false);loseSound();state='over';$('headline').innerHTML
 function togglePause(){if(state==='playing'){musicGate(false);state='pause';keys.clear();held.clear();pointer=null;dragX=null;$('headline').textContent='PAUSED';$('message').textContent='Take a breath. Your run is waiting.';$('start').textContent='Resume';$('overlay').hidden=false;$('pause').textContent='Resume'}else if(state==='pause'){unlockAudio();musicGate(true);state='playing';$('overlay').hidden=true;$('pause').textContent='Pause'}}
 $('start').onclick=()=>state==='pause'?togglePause():reset();$('pause').onclick=togglePause;
 const leftKeys=['ArrowLeft','a','A'],rightKeys=['ArrowRight','d','D'];
-window.addEventListener('keydown',e=>{if(e.key===' '&&['sound','theme'].includes(e.target?.id))return;if(leftKeys.includes(e.key)||rightKeys.includes(e.key)||e.key===' '){e.preventDefault();if(e.key===' '&&!e.repeat){if(state==='ready'||state==='over')reset();else togglePause()}else keys.add(e.key)}});
+window.addEventListener('keydown',e=>{
+  if((e.key==='p'||e.key==='P')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(state==='playing'||state==='pause'){e.preventDefault();if(!e.repeat)togglePause()}
+    return;
+  }
+  if(e.key===' '&&['sound','theme'].includes(e.target?.id))return;
+  if(leftKeys.includes(e.key)||rightKeys.includes(e.key)||e.key===' '){e.preventDefault();if(e.key===' '&&!e.repeat){if(state==='ready'||state==='over')reset();else togglePause()}else keys.add(e.key)}
+});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();held.clear();dragX=null;pointer=null;if(state==='playing')togglePause()});
 document.querySelectorAll('button').forEach(button=>{
   button.addEventListener('contextmenu',event=>event.preventDefault());
