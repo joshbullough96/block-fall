@@ -26,9 +26,41 @@ $('best').textContent=best;
 let muted=false,audioCtx=null,master=null,musicBus=null,musicStep=0,musicClock=0;
 try{muted=localStorage.getItem('blockfall-muted')==='true'}catch{}
 function syncSound(){ $('sound').setAttribute('aria-pressed',String(muted));$('sound').setAttribute('aria-label',muted?'Unmute sound':'Mute sound');$('sound').textContent=muted?'♪ Sound off':'♪ Sound on';if(master&&audioCtx)master.gain.setTargetAtTime(muted?0:0.42,audioCtx.currentTime,.025)}
-function unlockAudio(){if(muted)return;try{if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=new AC();master=audioCtx.createGain();master.gain.value=0.42;master.connect(audioCtx.destination);musicBus=audioCtx.createGain();musicBus.gain.value=1;musicBus.connect(master)}if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});syncSound()}catch{}}
+function setPlayback(enabled){
+  try {
+    if(navigator.audioSession) navigator.audioSession.type=enabled?'playback':'auto';
+  } catch {} // Some browsers expose the property but reject changes.
+}
+function unlockAudio(){
+  if(muted)return;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return;
+  setPlayback(true);
+  try {
+    if(!audioCtx||audioCtx.state==='closed'){
+      audioCtx=new AC();
+      master=audioCtx.createGain();
+      master.gain.value=.42;
+      master.connect(audioCtx.destination);
+      musicBus=audioCtx.createGain();
+      musicBus.connect(master);
+    }
+    if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{});
+    // Start a source during the gesture, before the animation loop schedules music.
+    const prime=audioCtx.createBufferSource();
+    prime.buffer=audioCtx.createBuffer(1,1,audioCtx.sampleRate);
+    prime.connect(master);
+    prime.start();
+    syncSound();
+  } catch(error){console.warn('Audio startup failed',error)}
+}
+function retryAudio(){
+  if(state==='playing'&&!muted&&audioCtx?.state!=='running')unlockAudio();
+}
+window.addEventListener('touchend',retryAudio,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryAudio()});
 function musicGate(on){if(musicBus&&audioCtx)musicBus.gain.setTargetAtTime(on?1:0,audioCtx.currentTime,.035)}
-$('sound').onclick=()=>{muted=!muted;try{localStorage.setItem('blockfall-muted',String(muted))}catch{}if(!muted)unlockAudio();syncSound();musicGate(state==='playing')};syncSound();
+$('sound').onclick=()=>{muted=!muted;try{localStorage.setItem('blockfall-muted',String(muted))}catch{}if(!muted)unlockAudio();else setPlayback(false);syncSound();musicGate(state==='playing')};syncSound();
 function tone(midi,delay,length,level,type,bus){if(muted||!audioCtx||audioCtx.state!=='running'||!bus)return;try{const osc=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+delay;osc.type=type;osc.frequency.value=440*Math.pow(2,(midi-69)/12);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+length);osc.connect(g);g.connect(bus);osc.start(t);osc.stop(t+length+.015);osc.onended=()=>{osc.disconnect();g.disconnect()}}catch{}}
 const classicMelody=[72,76,79,74,76,81,79,76,74,77,81,79,76,74,71,79,72,76,84,79,81,79,76,74,77,81,79,74,71,74,79,76];
 const holidayMelody=[76,79,84,79,81,76,74,76,77,81,84,81,79,74,76,79,76,84,81,79,72,76,79,81,77,74,81,77,79,83,81,74];
