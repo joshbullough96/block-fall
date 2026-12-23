@@ -59,7 +59,7 @@ function retryAudio(){
   if(state==='playing'&&!muted&&audioCtx?.state!=='running')unlockAudio();
 }
 window.addEventListener('touchend',retryAudio,{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryAudio()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(state==='playing')togglePause()}else retryAudio()});
 function musicGate(on){if(musicBus&&audioCtx)musicBus.gain.setTargetAtTime(on?1:0,audioCtx.currentTime,.035)}
 $('sound').onclick=()=>{muted=!muted;try{localStorage.setItem('blockfall-muted',String(muted))}catch{}if(!muted)unlockAudio();else setPlayback(false);syncSound();musicGate(state==='playing')};syncSound();
 function tone(midi,delay,length,level,type,bus){if(muted||!audioCtx||audioCtx.state!=='running'||!bus)return;try{const osc=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+delay;osc.type=type;osc.frequency.value=440*Math.pow(2,(midi-69)/12);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+length);osc.connect(g);g.connect(bus);osc.start(t);osc.stop(t+length+.015);osc.onended=()=>{osc.disconnect();g.disconnect()}}catch{}}
@@ -81,16 +81,26 @@ document.querySelectorAll('button').forEach(button=>{
 });
 for(const dir of ['left','right']){const b=$(dir);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(dir);dragX=null};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(dir)}
 function aim(e){const r=c.getBoundingClientRect();const scale=Math.min(r.width/W,r.height/H);dragX=Math.max(0,Math.min(W-player.w,(e.clientX-r.left-(r.width-W*scale)/2)/scale-player.w/2))}
-c.onpointerdown=e=>{if(state==='playing'){pointer=e.pointerId;c.setPointerCapture(pointer);aim(e)}};c.onpointermove=e=>{if(e.pointerId===pointer)aim(e)};c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{pointer=null;dragX=null};
+c.onpointerdown=e=>{if(state==='playing'&&pointer===null){pointer=e.pointerId;c.setPointerCapture(pointer);aim(e)}};c.onpointermove=e=>{if(e.pointerId===pointer)aim(e)};c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(e.pointerId===pointer){pointer=null;dragX=null}};
 function addBlock(){const w=28+Math.random()*48;blocks.push({x:Math.random()*(W-w),y:-w,w,h:w,v:145+elapsed*7+Math.random()*45,hue:Math.random()<.55?13:340,kind:Math.floor(Math.random()*3)})}
-function overlap(a,b){return a.x+4<b.x+b.w-2&&a.x+a.w-4>b.x+2&&a.y+4<b.y+b.h-2&&a.y+a.h-4>b.y+2}
+// Compare the moving hitboxes throughout a frame, not just at their final positions.
+function axisWindow(aMin,aMax,bMin,bMax,delta){
+  if(delta===0)return aMin<bMax&&aMax>bMin?[-Infinity,Infinity]:null;
+  const t1=(bMin-aMax)/delta,t2=(bMax-aMin)/delta;
+  return [Math.min(t1,t2),Math.max(t1,t2)];
+}
+function sweptOverlap(a,b,previousX,previousY){
+  const x=axisWindow(previousX+4,previousX+a.w-4,b.x+2,b.x+b.w-2,a.x-previousX);
+  const y=axisWindow(a.y+4,a.y+a.h-4,previousY+2,previousY+b.h-2,previousY-b.y);
+  return !!(x&&y&&Math.max(0,x[0],y[0])<Math.min(1,x[1],y[1]));
+}
 function award(points){score+=points;$('score').textContent=score;if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('blockfall-best',best)}catch{}}}
 function addCoin(){const w=27;const free=[];for(let x=8;x<=W-w-8;x+=12){if(!blocks.some(b=>b.y<100 && x<b.x+b.w+25&&x+w>b.x-25))free.push(x)}
 if(free.length)coins.push({x:free[Math.floor(Math.random()*free.length)],y:-w,w,h:w,v:138+elapsed*4})}
-function update(dt){musicTick(dt);elapsed+=dt;let direction=Number(held.has('right')||rightKeys.some(k=>keys.has(k)))-Number(held.has('left')||leftKeys.some(k=>keys.has(k)));if(dragX!==null){const diff=dragX-player.x;player.x+=Math.sign(diff)*Math.min(Math.abs(diff),dt*550)}else player.x+=direction*330*dt;player.x=Math.max(0,Math.min(W-player.w,player.x));spawn-=dt;if(spawn<=0){addBlock();spawn=Math.max(.28,.92-elapsed*.015)*(0.85+Math.random()*.3)}coinSpawn-=dt;if(coinSpawn<=0){addCoin();coinSpawn=1.8+Math.random()*1.5}
-for(const b of blocks){b.y+=b.v*dt;if(overlap(player,b)){end();return}}
+function update(dt){musicTick(dt);elapsed+=dt;const previousX=player.x;let direction=Number(held.has('right')||rightKeys.some(k=>keys.has(k)))-Number(held.has('left')||leftKeys.some(k=>keys.has(k)));if(dragX!==null){const diff=dragX-player.x;player.x+=Math.sign(diff)*Math.min(Math.abs(diff),dt*550)}else player.x+=direction*330*dt;player.x=Math.max(0,Math.min(W-player.w,player.x));spawn-=dt;if(spawn<=0){addBlock();spawn=Math.max(.28,.92-elapsed*.015)*(0.85+Math.random()*.3)}coinSpawn-=dt;if(coinSpawn<=0){addCoin();coinSpawn=1.8+Math.random()*1.5}
+for(const b of blocks){const previousY=b.y;b.y+=b.v*dt;if(sweptOverlap(player,b,previousX,previousY)){end();return}}
 blocks=blocks.filter(b=>{if(b.y>=H){award(1);return false}return true});
-coins=coins.filter(coin=>{coin.y+=coin.v*dt;if(overlap(player,coin)){award(5);collectSound();flashes.push({x:coin.x+coin.w/2,y:player.y-8,t:0.85});return false}return coin.y<H});
+coins=coins.filter(coin=>{const previousY=coin.y;coin.y+=coin.v*dt;if(sweptOverlap(player,coin,previousX,previousY)){award(5);collectSound();flashes.push({x:coin.x+coin.w/2,y:player.y-8,t:0.85});return false}return coin.y<H});
 flashes=flashes.filter(f=>{f.t-=dt;f.y-=dt*45;return f.t>0})}
 function drawCoin(coin){const x=coin.x+coin.w/2,y=coin.y+coin.h/2,r=coin.w/2;
 ctx.save();ctx.translate(x,y);ctx.shadowColor='#ffc43d';ctx.shadowBlur=13;ctx.fillStyle='#ffd66a';ctx.strokeStyle='#ffedb3';ctx.lineWidth=2;
