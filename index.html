@@ -5,6 +5,7 @@
 .themebar{display:flex;align-items:center;justify-content:space-between;gap:8px}.themebar label{font-size:14px;font-weight:700;color:#a6b8cc}#theme{padding:7px 13px;box-shadow:none;border:1px solid #344b61;background:#172a40;color:#e8f5ff;font-size:14px;border-radius:10px}#theme[aria-pressed=true]{background:#8e2138;border-color:#e78b96;color:#fff5da}body.christmas{background:#071b19}body.christmas h1 span{color:#ffca67}body.christmas .arena{border-color:#40675d;box-shadow:0 0 50px #217a5744}body.christmas .overlay{background:#09241ee0}body.christmas #start{color:#48101d;background:#ffd26f;box-shadow:0 4px 0 #ad7e30}body.christmas .controls button{background:#1a3a32;color:#fff1d0;border-color:#41685c}body.christmas .themebar label{color:#dbe9d8}
 
 .themebar{flex-wrap:wrap}.theme-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#sound{padding:7px 12px;box-shadow:none;border:1px solid #344b61;background:#172a40;color:#e8f5ff;font-size:14px;border-radius:10px}#sound[aria-pressed=true]{color:#a9b8c8;background:#0f1927}body.christmas #sound{background:#1a3a32;border-color:#41685c;color:#fff1d0}
+button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 </style></head><body><main>
 <header><h1>BLOCK<span>FALL</span></h1><div class="scores"><div><small>SCORE</small><strong id="score">0</strong></div><div><small>BEST</small><strong id="best">0</strong></div></div></header>
 <div class="themebar"><label id="mode">Classic mode · Coins +5</label><div class="theme-actions"><button id="sound" aria-label="Mute sound" aria-pressed="false">♪ Sound on</button><button id="theme" aria-pressed="false">🎄 Christmas mode</button></div></div><div class="arena"><canvas id="game" width="400" height="500" aria-label="Blockfall game arena"></canvas><div class="overlay" id="overlay"><section><h2 id="headline">DODGE<br>THE DROP.</h2><p id="message">Dodge the falling blocks (+1). Catch golden coins (+5) to boost your score.</p><button id="start">Play game</button></section></div></div>
@@ -26,9 +27,41 @@ $('best').textContent=best;
 let muted=false,audioCtx=null,master=null,musicBus=null,musicStep=0,musicClock=0;
 try{muted=localStorage.getItem('blockfall-muted')==='true'}catch{}
 function syncSound(){ $('sound').setAttribute('aria-pressed',String(muted));$('sound').setAttribute('aria-label',muted?'Unmute sound':'Mute sound');$('sound').textContent=muted?'♪ Sound off':'♪ Sound on';if(master&&audioCtx)master.gain.setTargetAtTime(muted?0:0.42,audioCtx.currentTime,.025)}
-function unlockAudio(){if(muted)return;try{if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=new AC();master=audioCtx.createGain();master.gain.value=0.42;master.connect(audioCtx.destination);musicBus=audioCtx.createGain();musicBus.gain.value=1;musicBus.connect(master)}if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});syncSound()}catch{}}
+function setPlayback(enabled){
+  try {
+    if(navigator.audioSession) navigator.audioSession.type=enabled?'playback':'auto';
+  } catch {} // Some browsers expose the property but reject changes.
+}
+function unlockAudio(){
+  if(muted)return;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return;
+  setPlayback(true);
+  try {
+    if(!audioCtx||audioCtx.state==='closed'){
+      audioCtx=new AC();
+      master=audioCtx.createGain();
+      master.gain.value=.42;
+      master.connect(audioCtx.destination);
+      musicBus=audioCtx.createGain();
+      musicBus.connect(master);
+    }
+    if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{});
+    // Start a source during the gesture, before the animation loop schedules music.
+    const prime=audioCtx.createBufferSource();
+    prime.buffer=audioCtx.createBuffer(1,1,audioCtx.sampleRate);
+    prime.connect(master);
+    prime.start();
+    syncSound();
+  } catch(error){console.warn('Audio startup failed',error)}
+}
+function retryAudio(){
+  if(state==='playing'&&!muted&&audioCtx?.state!=='running')unlockAudio();
+}
+window.addEventListener('touchend',retryAudio,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryAudio()});
 function musicGate(on){if(musicBus&&audioCtx)musicBus.gain.setTargetAtTime(on?1:0,audioCtx.currentTime,.035)}
-$('sound').onclick=()=>{muted=!muted;try{localStorage.setItem('blockfall-muted',String(muted))}catch{}if(!muted)unlockAudio();syncSound();musicGate(state==='playing')};syncSound();
+$('sound').onclick=()=>{muted=!muted;try{localStorage.setItem('blockfall-muted',String(muted))}catch{}if(!muted)unlockAudio();else setPlayback(false);syncSound();musicGate(state==='playing')};syncSound();
 function tone(midi,delay,length,level,type,bus){if(muted||!audioCtx||audioCtx.state!=='running'||!bus)return;try{const osc=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+delay;osc.type=type;osc.frequency.value=440*Math.pow(2,(midi-69)/12);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+length);osc.connect(g);g.connect(bus);osc.start(t);osc.stop(t+length+.015);osc.onended=()=>{osc.disconnect();g.disconnect()}}catch{}}
 const classicMelody=[72,76,79,74,76,81,79,76,74,77,81,79,76,74,71,79,72,76,84,79,81,79,76,74,77,81,79,74,71,74,79,76];
 const holidayMelody=[76,79,84,79,81,76,74,76,77,81,84,81,79,74,76,79,76,84,81,79,72,76,79,81,77,74,81,77,79,83,81,74];
@@ -43,6 +76,9 @@ $('start').onclick=()=>state==='pause'?togglePause():reset();$('pause').onclick=
 const leftKeys=['ArrowLeft','a','A'],rightKeys=['ArrowRight','d','D'];
 window.addEventListener('keydown',e=>{if(e.key===' '&&['sound','theme'].includes(e.target?.id))return;if(leftKeys.includes(e.key)||rightKeys.includes(e.key)||e.key===' '){e.preventDefault();if(e.key===' '&&!e.repeat){if(state==='ready'||state==='over')reset();else togglePause()}else keys.add(e.key)}});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();held.clear();dragX=null;pointer=null;if(state==='playing')togglePause()});
+document.querySelectorAll('button').forEach(button=>{
+  button.addEventListener('contextmenu',event=>event.preventDefault());
+});
 for(const dir of ['left','right']){const b=$(dir);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(dir);dragX=null};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(dir)}
 function aim(e){const r=c.getBoundingClientRect();const scale=Math.min(r.width/W,r.height/H);dragX=Math.max(0,Math.min(W-player.w,(e.clientX-r.left-(r.width-W*scale)/2)/scale-player.w/2))}
 c.onpointerdown=e=>{if(state==='playing'){pointer=e.pointerId;c.setPointerCapture(pointer);aim(e)}};c.onpointermove=e=>{if(e.pointerId===pointer)aim(e)};c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{pointer=null;dragX=null};
