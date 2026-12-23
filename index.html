@@ -5,6 +5,7 @@
 .themebar{display:flex;align-items:center;justify-content:space-between;gap:8px}.themebar label{font-size:14px;font-weight:700;color:#a6b8cc}#theme{padding:7px 13px;box-shadow:none;border:1px solid #344b61;background:#172a40;color:#e8f5ff;font-size:14px;border-radius:10px}#theme[aria-pressed=true]{background:#8e2138;border-color:#e78b96;color:#fff5da}body.christmas{background:#071b19}body.christmas h1 span{color:#ffca67}body.christmas .arena{border-color:#40675d;box-shadow:0 0 50px #217a5744}body.christmas .overlay{background:#09241ee0}body.christmas #start{color:#48101d;background:#ffd26f;box-shadow:0 4px 0 #ad7e30}body.christmas .controls button{background:#1a3a32;color:#fff1d0;border-color:#41685c}body.christmas .themebar label{color:#dbe9d8}
 
 .themebar{flex-wrap:wrap}.theme-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#sound{padding:7px 12px;box-shadow:none;border:1px solid #344b61;background:#172a40;color:#e8f5ff;font-size:14px;border-radius:10px}#sound[aria-pressed=true]{color:#a9b8c8;background:#0f1927}body.christmas #sound{background:#1a3a32;border-color:#41685c;color:#fff1d0}
+button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 </style></head><body><main>
 <header><h1>BLOCK<span>FALL</span></h1><div class="scores"><div><small>SCORE</small><strong id="score">0</strong></div><div><small>BEST</small><strong id="best">0</strong></div></div></header>
 <div class="themebar"><label id="mode">Classic mode · Coins +5</label><div class="theme-actions"><button id="sound" aria-label="Mute sound" aria-pressed="false">♪ Sound on</button><button id="theme" aria-pressed="false">🎄 Christmas mode</button></div></div><div class="arena"><canvas id="game" width="400" height="500" aria-label="Blockfall game arena"></canvas><div class="overlay" id="overlay"><section><h2 id="headline">DODGE<br>THE DROP.</h2><p id="message">Dodge the falling blocks (+1). Catch golden coins (+5) to boost your score.</p><button id="start">Play game</button></section></div></div>
@@ -75,6 +76,9 @@ $('start').onclick=()=>state==='pause'?togglePause():reset();$('pause').onclick=
 const leftKeys=['ArrowLeft','a','A'],rightKeys=['ArrowRight','d','D'];
 window.addEventListener('keydown',e=>{if(e.key===' '&&['sound','theme'].includes(e.target?.id))return;if(leftKeys.includes(e.key)||rightKeys.includes(e.key)||e.key===' '){e.preventDefault();if(e.key===' '&&!e.repeat){if(state==='ready'||state==='over')reset();else togglePause()}else keys.add(e.key)}});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('blur',()=>{keys.clear();held.clear();dragX=null;pointer=null;if(state==='playing')togglePause()});
+document.querySelectorAll('button').forEach(button=>{
+  button.addEventListener('contextmenu',event=>event.preventDefault());
+});
 for(const dir of ['left','right']){const b=$(dir);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(dir);dragX=null};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(dir)}
 function aim(e){const r=c.getBoundingClientRect();const scale=Math.min(r.width/W,r.height/H);dragX=Math.max(0,Math.min(W-player.w,(e.clientX-r.left-(r.width-W*scale)/2)/scale-player.w/2))}
 c.onpointerdown=e=>{if(state==='playing'){pointer=e.pointerId;c.setPointerCapture(pointer);aim(e)}};c.onpointermove=e=>{if(e.pointerId===pointer)aim(e)};c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{pointer=null;dragX=null};
